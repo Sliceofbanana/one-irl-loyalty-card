@@ -1,0 +1,148 @@
+// ─── CLP Loyalty Card - Prisma Schema ───
+// Defines all models for the Christian Life Program
+// attendance and reward system.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enums ───
+
+/// Role determines user permissions within the CLP system.
+enum Role {
+  ADMIN
+  SERVICE_TEAM
+  PARTICIPANT
+}
+
+// ─── Models ───
+
+/// Represents a registered user in the CLP system.
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String
+  role      Role     @default(PARTICIPANT)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  attendances Attendance[]
+  pointLogs   PointLog[]
+  userBadges  UserBadge[]
+  userRewards UserReward[]
+
+  @@map("users")
+}
+
+/// Represents a CLP session (e.g., a weekly talk or activity).
+model Session {
+  id        String   @id @default(uuid())
+  title     String
+  date      DateTime
+  qrCode    String   @unique @map("qr_code")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  attendances Attendance[]
+
+  @@map("sessions")
+}
+
+/// Junction between User and Session; records that a user attended a session.
+model Attendance {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  sessionId String   @map("session_id")
+  checkedIn Boolean  @default(true) @map("checked_in")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  // A user can attend a session only once
+  @@unique([userId, sessionId])
+  @@map("attendances")
+}
+
+/// Logs each point transaction for a user (earning or spending).
+model PointLog {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  points    Int
+  reason    String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("point_logs")
+}
+
+/// Defines a badge that can be unlocked by users.
+model Badge {
+  id              String   @id @default(uuid())
+  name            String   @unique
+  description     String
+  iconUrl         String?  @map("icon_url")
+  requiredPoints  Int      @default(0) @map("required_points")
+  requiredSessions Int     @default(0) @map("required_sessions")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  // Relations
+  userBadges UserBadge[]
+
+  @@map("badges")
+}
+
+/// Junction that records a user unlocking a specific badge.
+model UserBadge {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  badgeId    String   @map("badge_id")
+  unlockedAt DateTime @default(now()) @map("unlocked_at")
+
+  // Relations
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, badgeId])
+  @@map("user_badges")
+}
+
+/// Defines a reward that can be claimed by spending points.
+model Reward {
+  id          String   @id @default(uuid())
+  name        String
+  description String
+  pointsCost  Int      @map("points_cost")
+  stock       Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  // Relations
+  userRewards UserReward[]
+
+  @@map("rewards")
+}
+
+/// Records a user claiming (redeeming) a reward.
+model UserReward {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  rewardId  String   @map("reward_id")
+  claimedAt DateTime @default(now()) @map("claimed_at")
+
+  // Relations
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reward Reward @relation(fields: [rewardId], references: [id], onDelete: Cascade)
+
+  @@map("user_rewards")
+}
